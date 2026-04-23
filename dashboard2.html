@@ -1,0 +1,766 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>BookStore Analytics Dashboard</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=DM+Mono:wght@300;400;500&family=Syne:wght@400;600;700;800&display=swap" rel="stylesheet" />
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+  /* ── RESET & BASE ─────────────────────────────────────────── */
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --ink:    #0d0d0d;
+    --paper:  #f5f0e8;
+    --cream:  #ede7d5;
+    --gold:   #c8973a;
+    --gold2:  #e8b84b;
+    --rust:   #b84c2a;
+    --teal:   #1a6b6e;
+    --teal2:  #2a9d9f;
+    --muted:  #6b6558;
+    --line:   rgba(13,13,13,0.12);
+    --shadow: 0 4px 24px rgba(13,13,13,0.10);
+    --r: 3px;
+  }
+
+  html { scroll-behavior: smooth; }
+
+  body {
+    font-family: 'Syne', sans-serif;
+    background: var(--paper);
+    color: var(--ink);
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* ── NOISE TEXTURE OVERLAY ───────────────────────────────── */
+  body::before {
+    content: '';
+    position: fixed; inset: 0;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.04'/%3E%3C/svg%3E");
+    pointer-events: none;
+    z-index: 9999;
+  }
+
+  /* ── HEADER ──────────────────────────────────────────────── */
+  header {
+    border-bottom: 2px solid var(--ink);
+    padding: 28px 48px 20px;
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    background: var(--paper);
+    position: sticky; top: 0; z-index: 100;
+  }
+
+  .brand {
+    display: flex; flex-direction: column; gap: 2px;
+  }
+
+  .brand-eyebrow {
+    font-family: 'DM Mono', monospace;
+    font-size: 10px;
+    letter-spacing: 0.25em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+
+  .brand-title {
+    font-family: 'DM Serif Display', serif;
+    font-size: 26px;
+    line-height: 1;
+    color: var(--ink);
+  }
+
+  .brand-title span { color: var(--gold); font-style: italic; }
+
+  .header-meta {
+    font-family: 'DM Mono', monospace;
+    font-size: 11px;
+    color: var(--muted);
+    text-align: right;
+    line-height: 1.8;
+  }
+
+  /* ── TABS ────────────────────────────────────────────────── */
+  .tabs-bar {
+    border-bottom: 2px solid var(--ink);
+    display: flex;
+    gap: 0;
+    background: var(--cream);
+    padding: 0 48px;
+  }
+
+  .tab-btn {
+    font-family: 'Syne', sans-serif;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    padding: 16px 28px;
+    border: none;
+    background: transparent;
+    cursor: pointer;
+    color: var(--muted);
+    border-bottom: 3px solid transparent;
+    margin-bottom: -2px;
+    transition: color 0.2s, border-color 0.2s;
+  }
+
+  .tab-btn:hover { color: var(--ink); }
+  .tab-btn.active { color: var(--ink); border-bottom-color: var(--gold); }
+
+  /* ── PANELS ──────────────────────────────────────────────── */
+  .panel { display: none; padding: 48px; animation: fadeUp 0.35s ease; }
+  .panel.active { display: block; }
+
+  @keyframes fadeUp {
+    from { opacity: 0; transform: translateY(12px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+
+  /* ── SECTION TITLE ───────────────────────────────────────── */
+  .section-label {
+    font-family: 'DM Mono', monospace;
+    font-size: 10px;
+    letter-spacing: 0.3em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 8px;
+  }
+
+  .section-title {
+    font-family: 'DM Serif Display', serif;
+    font-size: 32px;
+    margin-bottom: 36px;
+    line-height: 1.1;
+  }
+
+  /* ── GRID ────────────────────────────────────────────────── */
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+  .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }
+  .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 20px; }
+  .col-span-2 { grid-column: span 2; }
+  .col-span-3 { grid-column: span 3; }
+  .col-span-4 { grid-column: span 4; }
+
+  /* ── KPI CARD ────────────────────────────────────────────── */
+  .kpi-card {
+    border: 2px solid var(--ink);
+    padding: 28px;
+    position: relative;
+    overflow: hidden;
+    background: var(--paper);
+    transition: transform 0.2s, box-shadow 0.2s;
+  }
+
+  .kpi-card:hover {
+    transform: translateY(-2px);
+    box-shadow: var(--shadow);
+  }
+
+  .kpi-card::before {
+    content: '';
+    position: absolute; top: 0; left: 0;
+    width: 4px; height: 100%;
+  }
+
+  .kpi-card.gold::before  { background: var(--gold); }
+  .kpi-card.teal::before  { background: var(--teal); }
+  .kpi-card.rust::before  { background: var(--rust); }
+  .kpi-card.ink::before   { background: var(--ink); }
+
+  .kpi-label {
+    font-family: 'DM Mono', monospace;
+    font-size: 10px;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 12px;
+  }
+
+  .kpi-value {
+    font-family: 'DM Serif Display', serif;
+    font-size: 42px;
+    line-height: 1;
+    color: var(--ink);
+  }
+
+  .kpi-sub {
+    font-family: 'DM Mono', monospace;
+    font-size: 11px;
+    color: var(--muted);
+    margin-top: 8px;
+  }
+
+  /* ── TABLE CARD ──────────────────────────────────────────── */
+  .table-card {
+    border: 2px solid var(--ink);
+    overflow: hidden;
+    background: var(--paper);
+  }
+
+  .table-card-header {
+    background: var(--ink);
+    color: var(--paper);
+    padding: 16px 24px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .table-card-title {
+    font-family: 'DM Mono', monospace;
+    font-size: 11px;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+  }
+
+  .badge {
+    font-family: 'DM Mono', monospace;
+    font-size: 10px;
+    padding: 3px 10px;
+    border: 1px solid rgba(245,240,232,0.3);
+    border-radius: 20px;
+    color: var(--gold2);
+  }
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-family: 'DM Mono', monospace;
+    font-size: 13px;
+  }
+
+  thead th {
+    padding: 12px 24px;
+    text-align: left;
+    font-size: 10px;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: var(--muted);
+    border-bottom: 1px solid var(--line);
+    background: var(--cream);
+  }
+
+  tbody tr {
+    border-bottom: 1px solid var(--line);
+    transition: background 0.15s;
+  }
+
+  tbody tr:last-child { border-bottom: none; }
+  tbody tr:hover { background: var(--cream); }
+
+  tbody td {
+    padding: 14px 24px;
+    vertical-align: middle;
+  }
+
+  .rank-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 26px; height: 26px;
+    border-radius: 50%;
+    font-size: 11px;
+    font-weight: 600;
+    background: var(--cream);
+    border: 1.5px solid var(--line);
+    color: var(--ink);
+  }
+
+  .rank-badge.top { background: var(--gold); border-color: var(--gold); color: #fff; }
+
+  .revenue-bar-wrap {
+    display: flex; align-items: center; gap: 12px;
+  }
+
+  .revenue-bar {
+    height: 6px;
+    background: var(--gold);
+    border-radius: 3px;
+    min-width: 4px;
+    transition: width 0.5s ease;
+  }
+
+  /* ── INFO CARD ───────────────────────────────────────────── */
+  .info-card {
+    border: 2px solid var(--ink);
+    padding: 32px;
+    background: var(--paper);
+    position: relative;
+    overflow: hidden;
+    transition: transform 0.2s;
+  }
+
+  .info-card:hover { transform: translateY(-2px); }
+
+  .info-card .corner-accent {
+    position: absolute; top: 0; right: 0;
+    width: 60px; height: 60px;
+    background: var(--ink);
+    clip-path: polygon(100% 0, 0 0, 100% 100%);
+  }
+
+  .info-icon {
+    font-size: 28px;
+    margin-bottom: 16px;
+  }
+
+  .info-label {
+    font-family: 'DM Mono', monospace;
+    font-size: 10px;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 10px;
+  }
+
+  .info-value {
+    font-family: 'DM Serif Display', serif;
+    font-size: 22px;
+    line-height: 1.2;
+    color: var(--ink);
+    word-break: break-word;
+  }
+
+  .info-value.mono {
+    font-family: 'DM Mono', monospace;
+    font-size: 14px;
+    color: var(--teal);
+  }
+
+  /* ── IDS ARRAY ───────────────────────────────────────────── */
+  .ids-array {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 12px;
+  }
+
+  .id-pill {
+    font-family: 'DM Mono', monospace;
+    font-size: 12px;
+    padding: 5px 14px;
+    border: 1.5px solid var(--teal);
+    border-radius: 20px;
+    color: var(--teal);
+    background: rgba(26,107,110,0.06);
+  }
+
+  /* ── CHART CARD ──────────────────────────────────────────── */
+  .chart-card {
+    border: 2px solid var(--ink);
+    padding: 32px;
+    background: var(--paper);
+  }
+
+  .chart-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    margin-bottom: 28px;
+  }
+
+  .chart-title {
+    font-family: 'DM Serif Display', serif;
+    font-size: 22px;
+  }
+
+  .chart-subtitle {
+    font-family: 'DM Mono', monospace;
+    font-size: 11px;
+    color: var(--muted);
+    margin-top: 4px;
+  }
+
+  .chart-stat {
+    text-align: right;
+  }
+
+  .chart-stat-val {
+    font-family: 'DM Serif Display', serif;
+    font-size: 28px;
+    color: var(--gold);
+  }
+
+  .chart-stat-lbl {
+    font-family: 'DM Mono', monospace;
+    font-size: 10px;
+    color: var(--muted);
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+  }
+
+  /* ── DIVIDER ─────────────────────────────────────────────── */
+  .divider {
+    border: none;
+    border-top: 1px solid var(--line);
+    margin: 36px 0;
+  }
+
+  /* ── HIGHLIGHT TEXT ──────────────────────────────────────── */
+  .highlight { color: var(--gold); }
+
+  /* ── SCROLLBAR ───────────────────────────────────────────── */
+  ::-webkit-scrollbar { width: 6px; }
+  ::-webkit-scrollbar-track { background: var(--cream); }
+  ::-webkit-scrollbar-thumb { background: var(--ink); border-radius: 3px; }
+
+  /* ── RESPONSIVE ──────────────────────────────────────────── */
+  @media (max-width: 900px) {
+    header { padding: 20px 24px 16px; }
+    .tabs-bar { padding: 0 24px; }
+    .panel { padding: 28px 24px; }
+    .grid-2, .grid-3, .grid-4 { grid-template-columns: 1fr; }
+    .col-span-2, .col-span-3, .col-span-4 { grid-column: span 1; }
+    .kpi-value { font-size: 32px; }
+  }
+</style>
+</head>
+<body>
+
+<!-- ── HEADER ─────────────────────────────────────────────────── -->
+<header>
+  <div class="brand">
+    <span class="brand-eyebrow">Analytics Report · DATA1</span>
+    <div class="brand-title">Book<span>Store</span> BI</div>
+  </div>
+  <div class="header-meta">
+    <div>Orders · Users · Books</div>
+    <div id="ts"></div>
+  </div>
+</header>
+
+<!-- ── TABS ───────────────────────────────────────────────────── -->
+<nav class="tabs-bar">
+  <button class="tab-btn active" onclick="showTab('overview')">Overview</button>
+  <button class="tab-btn" onclick="showTab('users')">Users & Authors</button>
+  <button class="tab-btn" onclick="showTab('revenue')">Revenue Chart</button>
+</nav>
+
+<!-- ═══════════════════════════════════════════════════════════ -->
+<!-- TAB 1 · OVERVIEW                                           -->
+<!-- ═══════════════════════════════════════════════════════════ -->
+<section class="panel active" id="tab-overview">
+
+  <div class="section-label">Summary</div>
+  <div class="section-title">Key Metrics at a Glance</div>
+
+  <!-- KPI row -->
+  <div class="grid-4" style="margin-bottom:32px;">
+
+    <div class="kpi-card gold">
+      <div class="kpi-label">Unique Real Users</div>
+      <!-- ★ REPLACE: число уникальных пользователей -->
+      <div class="kpi-value" id="kpi-users">247</div>
+      <div class="kpi-sub">after deduplication</div>
+    </div>
+
+    <div class="kpi-card teal">
+      <div class="kpi-label">Author Sets</div>
+      <!-- ★ REPLACE: число уникальных наборов авторов -->
+      <div class="kpi-value" id="kpi-sets">183</div>
+      <div class="kpi-sub">unique collaborations</div>
+    </div>
+
+    <div class="kpi-card rust">
+      <div class="kpi-label">Top Day Revenue</div>
+      <!-- ★ REPLACE: максимальная выручка за день -->
+      <div class="kpi-value" id="kpi-top-rev">$4 812</div>
+      <div class="kpi-sub" id="kpi-top-rev-date">2024-03-15</div>
+    </div>
+
+    <div class="kpi-card ink">
+      <div class="kpi-label">Most Popular Authors</div>
+      <!-- ★ REPLACE: имя автора/авторов -->
+      <div class="kpi-value" style="font-size:20px;padding-top:6px;" id="kpi-author">Jane Smith</div>
+      <div class="kpi-sub">by units sold</div>
+    </div>
+
+  </div>
+
+  <!-- Top 5 days table -->
+  <div class="table-card">
+    <div class="table-card-header">
+      <span class="table-card-title">Top 5 Days by Revenue</span>
+      <span class="badge">YYYY-MM-DD</span>
+    </div>
+    <table>
+      <thead>
+        <tr>
+          <th>#</th>
+          <th>Date</th>
+          <th>Revenue (USD)</th>
+          <th style="width:30%">Share</th>
+        </tr>
+      </thead>
+      <tbody id="top5-body">
+        <!-- filled by JS -->
+      </tbody>
+    </table>
+  </div>
+
+</section>
+
+<!-- ═══════════════════════════════════════════════════════════ -->
+<!-- TAB 2 · USERS & AUTHORS                                    -->
+<!-- ═══════════════════════════════════════════════════════════ -->
+<section class="panel" id="tab-users">
+
+  <div class="section-label">People</div>
+  <div class="section-title">Users, Authors & Buyers</div>
+
+  <div class="grid-2" style="margin-bottom:28px;">
+
+    <!-- Unique users -->
+    <div class="info-card">
+      <div class="corner-accent"></div>
+      <div class="info-icon">👤</div>
+      <div class="info-label">Real Unique Users</div>
+      <!-- ★ REPLACE -->
+      <div class="info-value" id="uc-users">247</div>
+      <div class="kpi-sub" style="margin-top:10px;">Reconciled by name / phone / email / address</div>
+    </div>
+
+    <!-- Author sets -->
+    <div class="info-card">
+      <div class="corner-accent"></div>
+      <div class="info-icon">✍️</div>
+      <div class="info-label">Unique Author Sets</div>
+      <!-- ★ REPLACE -->
+      <div class="info-value" id="uc-sets">183</div>
+      <div class="kpi-sub" style="margin-top:10px;">Distinct co-authorship combinations</div>
+    </div>
+
+  </div>
+
+  <div class="grid-2">
+
+    <!-- Most popular author -->
+    <div class="info-card" style="border-color:var(--gold);border-width:2px;">
+      <div class="info-icon">🏆</div>
+      <div class="info-label">Most Popular Author(s)</div>
+      <!-- ★ REPLACE -->
+      <div class="info-value" id="uc-author">Jane Smith</div>
+      <div class="kpi-sub" style="margin-top:10px;">by total book units sold</div>
+    </div>
+
+    <!-- Best buyer -->
+    <div class="info-card" style="border-color:var(--teal);border-width:2px;">
+      <div class="info-icon">💳</div>
+      <div class="info-label">Top Customer (Best Buyer)</div>
+      <!-- ★ REPLACE: имя -->
+      <div class="info-value" id="uc-buyer-name" style="font-size:18px;">Alice Johnson</div>
+      <div class="kpi-sub" style="margin-top:10px;margin-bottom:10px;">All associated user IDs:</div>
+      <!-- ★ REPLACE: массив id -->
+      <div class="ids-array" id="uc-buyer-ids">
+        <!-- filled by JS -->
+      </div>
+    </div>
+
+  </div>
+
+</section>
+
+<!-- ═══════════════════════════════════════════════════════════ -->
+<!-- TAB 3 · REVENUE CHART                                      -->
+<!-- ═══════════════════════════════════════════════════════════ -->
+<section class="panel" id="tab-revenue">
+
+  <div class="section-label">Trend</div>
+  <div class="section-title">Daily Revenue Over Time</div>
+
+  <div class="chart-card">
+    <div class="chart-header">
+      <div>
+        <div class="chart-title">Revenue · USD</div>
+        <div class="chart-subtitle">Sum of paid_price per calendar day</div>
+      </div>
+      <div class="chart-stat">
+        <div class="chart-stat-val" id="chart-total">—</div>
+        <div class="chart-stat-lbl">Total Revenue</div>
+      </div>
+    </div>
+    <canvas id="revenueChart" height="340"></canvas>
+  </div>
+
+</section>
+
+<!-- ═══════════════════════════════════════════════════════════ -->
+<!-- DATA  (★ REPLACE ALL VALUES BELOW)                        -->
+<!-- ═══════════════════════════════════════════════════════════ -->
+<script>
+/* ─────────────────────────────────────────────
+   ★★★  PASTE YOUR REAL DATA HERE  ★★★
+────────────────────────────────────────────── */
+
+const DATA = {
+  uniqueUsers:  247,          // число уникальных пользователей
+  authorSets:   183,          // число уникальных наборов авторов
+  topAuthor:    "Jane Smith", // самый популярный автор / авторы
+
+  // Top-5 дней по выручке  [{ date: "YYYY-MM-DD", revenue: 1234.56 }, ...]
+  top5Days: [
+    { date: "2024-03-15", revenue: 4812.40 },
+    { date: "2024-07-22", revenue: 4501.00 },
+    { date: "2024-11-30", revenue: 4388.75 },
+    { date: "2024-05-08", revenue: 4120.20 },
+    { date: "2024-09-14", revenue: 3990.60 },
+  ],
+
+  // Лучший покупатель
+  topBuyer: {
+    name: "Alice Johnson",
+    ids: [12, 47, 153, 201], // все user_id этого покупателя
+  },
+
+  // Все дни и выручка для графика
+  dailyRevenue: [
+    { date: "2024-01-01", revenue: 820.00 },
+    { date: "2024-01-02", revenue: 1540.50 },
+    { date: "2024-01-03", revenue: 980.20 },
+    { date: "2024-01-04", revenue: 2100.00 },
+    { date: "2024-01-05", revenue: 1750.80 },
+    { date: "2024-01-06", revenue: 630.40 },
+    { date: "2024-01-07", revenue: 1290.60 },
+    { date: "2024-01-08", revenue: 2450.30 },
+    { date: "2024-01-09", revenue: 1870.00 },
+    { date: "2024-01-10", revenue: 3100.50 },
+    { date: "2024-01-11", revenue: 2200.20 },
+    { date: "2024-01-12", revenue: 1560.70 },
+    { date: "2024-01-13", revenue: 890.40 },
+    { date: "2024-01-14", revenue: 3380.00 },
+    { date: "2024-01-15", revenue: 4120.20 },
+  ],
+};
+
+/* ─────────────────────────────────────────────
+   RENDER  (не трогай ниже)
+────────────────────────────────────────────── */
+
+// timestamp header
+document.getElementById('ts').textContent = new Date().toLocaleDateString('en-GB', {
+  day:'2-digit', month:'short', year:'numeric'
+});
+
+// helper
+const fmt = n => '$' + n.toLocaleString('en-US', { minimumFractionDigits:2, maximumFractionDigits:2 });
+
+// ── KPI cards (overview) ──
+document.getElementById('kpi-users').textContent   = DATA.uniqueUsers.toLocaleString();
+document.getElementById('kpi-sets').textContent    = DATA.authorSets.toLocaleString();
+document.getElementById('kpi-author').textContent  = DATA.topAuthor;
+
+const topDay = DATA.top5Days[0];
+document.getElementById('kpi-top-rev').textContent      = fmt(topDay.revenue);
+document.getElementById('kpi-top-rev-date').textContent = topDay.date;
+
+// ── Top 5 table ──
+const maxRev = DATA.top5Days[0].revenue;
+const tbody  = document.getElementById('top5-body');
+DATA.top5Days.forEach((d, i) => {
+  const pct = (d.revenue / maxRev * 100).toFixed(0);
+  tbody.innerHTML += `
+    <tr>
+      <td><span class="rank-badge ${i===0?'top':''}">${i+1}</span></td>
+      <td style="font-family:'DM Mono',monospace;font-size:14px;">${d.date}</td>
+      <td style="font-family:'DM Serif Display',serif;font-size:18px;">${fmt(d.revenue)}</td>
+      <td>
+        <div class="revenue-bar-wrap">
+          <div class="revenue-bar" style="width:${pct}%"></div>
+          <span style="font-family:'DM Mono',monospace;font-size:11px;color:var(--muted);">${pct}%</span>
+        </div>
+      </td>
+    </tr>`;
+});
+
+// ── Users tab ──
+document.getElementById('uc-users').textContent  = DATA.uniqueUsers.toLocaleString();
+document.getElementById('uc-sets').textContent   = DATA.authorSets.toLocaleString();
+document.getElementById('uc-author').textContent = DATA.topAuthor;
+document.getElementById('uc-buyer-name').textContent = DATA.topBuyer.name;
+
+const idsWrap = document.getElementById('uc-buyer-ids');
+DATA.topBuyer.ids.forEach(id => {
+  idsWrap.innerHTML += `<span class="id-pill">#${id}</span>`;
+});
+
+// ── Chart ──
+const totalRev = DATA.dailyRevenue.reduce((s, d) => s + d.revenue, 0);
+document.getElementById('chart-total').textContent = fmt(totalRev);
+
+const ctx = document.getElementById('revenueChart').getContext('2d');
+
+// gradient
+const grad = ctx.createLinearGradient(0, 0, 0, 340);
+grad.addColorStop(0, 'rgba(200,151,58,0.18)');
+grad.addColorStop(1, 'rgba(200,151,58,0)');
+
+new Chart(ctx, {
+  type: 'line',
+  data: {
+    labels: DATA.dailyRevenue.map(d => d.date),
+    datasets: [{
+      label: 'Daily Revenue (USD)',
+      data:  DATA.dailyRevenue.map(d => d.revenue),
+      borderColor:     '#c8973a',
+      borderWidth:     2.5,
+      pointRadius:     3,
+      pointHoverRadius:6,
+      pointBackgroundColor: '#c8973a',
+      tension:         0.35,
+      fill:            true,
+      backgroundColor: grad,
+    }]
+  },
+  options: {
+    responsive: true,
+    interaction: { mode: 'index', intersect: false },
+    plugins: {
+      legend: { display: false },
+      tooltip: {
+        backgroundColor: '#0d0d0d',
+        titleColor:      '#f5f0e8',
+        bodyColor:       '#c8973a',
+        titleFont:       { family: 'DM Mono', size: 11 },
+        bodyFont:        { family: 'DM Serif Display', size: 16 },
+        padding:         12,
+        callbacks: {
+          label: ctx => ' ' + fmt(ctx.parsed.y)
+        }
+      }
+    },
+    scales: {
+      x: {
+        grid:  { color: 'rgba(13,13,13,0.07)', drawBorder: false },
+        ticks: { font: { family: 'DM Mono', size: 10 }, color: '#6b6558', maxTicksLimit: 12 },
+        border:{ color: 'rgba(13,13,13,0.15)' }
+      },
+      y: {
+        grid:  { color: 'rgba(13,13,13,0.07)', drawBorder: false },
+        ticks: {
+          font: { family: 'DM Mono', size: 10 }, color: '#6b6558',
+          callback: v => '$' + v.toLocaleString()
+        },
+        border: { dash: [4,4], color: 'transparent' }
+      }
+    }
+  }
+});
+
+// ── Tabs ──
+function showTab(name) {
+  document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById('tab-' + name).classList.add('active');
+  event.target.classList.add('active');
+}
+</script>
+
+</body>
+</html>
